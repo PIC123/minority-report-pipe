@@ -1,3 +1,4 @@
+// usage: node splat.js '{"id":"x","year":2024,"title":"x","group":"x","splat":"assets/splats/<file>"}' [waitMs] [shot.png]
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader'] });
@@ -5,7 +6,7 @@ const { chromium } = require('playwright');
   const log = []; page.on('console', m => { if (!/GL Driver|gl_context/.test(m.text())) log.push(`[${m.type()}] ${m.text().slice(0, 400)}`); }); page.on('pageerror', e => log.push('[pageerror] ' + e.message));
   page.on('response', r => { if (r.status() >= 400) log.push(`[http ${r.status()}] ${r.url()}`); });
   await page.goto('http://127.0.0.1:8000/', { waitUntil: 'load' }); await page.waitForTimeout(1500);
-  const entry = JSON.parse(process.argv[2] || '{"id":"splat-test","year":2024,"title":"Splat test","group":"test","splat":"assets/splats/nike.splat"}');
+  const entry = JSON.parse(process.argv[2]);
   const t0 = Date.now();
   const r = await page.evaluate(async (entry) => { const P = window.__portal; try { await P.memory.open(entry, null); return { ok: true }; } catch (e) { return { ok: false, err: String(e && e.stack || e) }; } }, entry);
   console.log('open →', JSON.stringify(r), (Date.now() - t0) + 'ms');

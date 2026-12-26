@@ -5,10 +5,10 @@
 <div id="info">loading…</div>
 <script type="module">
 // Minimal viewer to sanity-check a splat file and find splatRotation / splatFit values for timeline.json.
-//   tools/splat-check.html?file=../assets/splats/nike.splat&mode=parent|option&rot=1,0,0,0&fit=0.9
+//   tools/splat-check.html?file=../assets/splats/<file>&mode=parent|option&rot=1,0,0,0&fit=0.9
 import * as THREE from 'three';
 import * as GS from '@mkkellogg/gaussian-splats-3d';
-const q = new URLSearchParams(location.search), file = q.get('file') || '../assets/splats/nike.splat', mode = q.get('mode') || 'parent';
+const q = new URLSearchParams(location.search), file = q.get('file'), mode = q.get('mode') || 'parent';
 const rot = (q.get('rot') || '1,0,0,0').split(',').map(Number), fit = +(q.get('fit') || .9);
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#05080d');

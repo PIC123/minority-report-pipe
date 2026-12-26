@@ -15,7 +15,7 @@ node tools/headless/run.js --url http://127.0.0.1:8000/ --camera --video hand.y4
 node tools/headless/gestures.js
 
 # open a Gaussian splat through memory.js and report the viewer's state (slow under software GL; use a small viewport)
-VW=800 VH=450 node tools/headless/splat.js '{"id":"x","year":2024,"title":"x","group":"x","splat":"assets/splats/nike.splat"}' 12000 splat.png
+VW=800 VH=450 node tools/headless/splat.js '{"id":"x","year":2024,"title":"x","group":"x","splat":"assets/splats/<file>"}' 12000 splat.png
 
 # phone layout, and real touch events (tap opens, swipe scrolls, swipe down closes, pinch zooms)
 node tools/headless/run.js --mobile "iPhone 13" --shot phone.png

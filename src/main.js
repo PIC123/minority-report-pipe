@@ -10,7 +10,7 @@ import { buildTunePanel } from './tune-panel.js';
 const $ = id => document.getElementById(id);
 const stage = $('stage'), gl = $('gl'), hudCanvas = $('hud'), video = $('cam'), pip = $('pip'), pipc = $('pipc');
 const data = await (await fetch('data/timeline.json')).json();
-// ?splat=assets/splats/nike.splat adds a throwaway card at the end of the timeline to try a Gaussian splat in the real UI
+// ?splat=assets/splats/<file> adds a throwaway card at the end of the timeline to try a Gaussian splat in the real UI
 const qs = new URLSearchParams(location.search);
 if (qs.get('splat')) data.entries.push({ id: 'splat-test', year: data.range[1] - 1, title: 'Splat test', group: 'drop-in · not content', blurb: 'A Gaussian splat loaded from ' + qs.get('splat') + '. Move your head to look around it.', splat: qs.get('splat'), splatFit: +(qs.get('splatFit') || .9), splatRotation: qs.get('splatRot')?.split(',').map(Number) });
 $('subtitle').textContent = data.subtitle;
@@ -35,7 +35,7 @@ function status(mode, detail) { $('st-mode').textContent = mode; $('st-detail').
 function gesture(name) { $('st-gesture').textContent = name; hud.say(name); clearTimeout(gesture.t); gesture.t = setTimeout(() => $('st-gesture').textContent = '', 900); }
 
 function showCaption(e) {
-  const c = $('memory-caption'); if (!e) { c.hidden = true; return; }
+  const c = $('memory-caption'); stage.classList.toggle('viewing', !!e); if (!e) { c.hidden = true; return; }
   $('mc-year').textContent = e.year; $('mc-title').textContent = e.title; $('mc-group').textContent = e.group; $('mc-blurb').textContent = e.blurb || ''; $('mc-credit').textContent = e.credit ? 'Image: ' + e.credit : '';
   c.hidden = false; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
 }
@@ -55,7 +55,7 @@ function wire(eng) {
     if (memory.isOpen) { memory.orbit.x = -dx / 420; memory.orbit.y = dy / 420; if (Math.abs(dx) > 220 && !S.memDrag) { S.memDrag = 1; step(dx < 0 ? 1 : -1); memory.orbit.x = 0; } return; }
     S.scroll = S.scroll0 + dx;
   });
-  eng.on('dragEnd', ({ vx, moved }) => { S.drag = null; if (memory.isOpen) { memory.orbit.x = memory.orbit.y = 0; return; } if (moved) S.scrollV = vx * .9; });
+  eng.on('dragEnd', ({ vx, moved }) => { S.drag = null; if (memory.isOpen) { memory.orbit.x = memory.orbit.y = 0; return; } if (moved) S.scrollV = vx * TUNE.momentum; });
   eng.on('flick', ({ vx }) => { if (memory.isOpen) step(vx < 0 ? 1 : -1); else { S.scrollV = vx * 1.1; S.scrollTarget = null; gesture('flick'); } });
   eng.on('zoomStart', () => { S.zoom0 = S.zoom; S.scroll0 = S.scroll; gesture('stretch time'); });
   eng.on('zoom', r => { if (memory.isOpen) return; S.targetZoom = Math.min(2.4, Math.max(.5, S.zoom0 * r)); S.scrollTarget = null; });
@@ -123,7 +123,8 @@ function loop(now) {
   scene.render();
   hud.draw(cur, input.dwell || 0, input.second, now);
   if (cur.on && Math.hypot(cur.x - lastCursor.x, cur.y - lastCursor.y) > 2) { lastCursor = { x: cur.x, y: cur.y }; active(); }
-  if (now - lastActive > 6000 && !stage.classList.contains('idle')) stage.classList.add('idle');
+  const tuning = !$('tune').hidden || pip.classList.contains('big');   // keep the mirror readable while someone is reading it
+  if (now - lastActive > 6000 && !tuning && !stage.classList.contains('idle')) stage.classList.add('idle');
 }
 requestAnimationFrame(loop);
 
