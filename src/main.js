@@ -25,7 +25,7 @@ let tracker = null, lastFrame = null;
 if (pointer.touch) stage.classList.add('touch');
 
 // ---------------------------------------------------------------- state
-const S = { scroll: 0, scrollV: 0, zoom: 1, targetZoom: 1, head: { x: 0, y: 0 }, headT: { x: 0, y: 0 }, hover: null, scrollTarget: null, drag: null, zoom0: 1, scroll0: 0, current: null, memDrag: 0 };
+const S = { scroll: 0, scrollV: 0, zoom: 1, targetZoom: 1, head: { x: 0, y: 0 }, headT: { x: 0, y: 0 }, hover: null, scrollTarget: null, drag: null, dragTo: null, throwV: null, zoom0: 1, scroll0: 0, current: null, memDrag: 0 };
 S.scroll = -(2004 - data.range[0]) * PX_PER_YEAR;
 // phones: start zoomed out so a card is not two thirds of the screen
 S.zoom = S.targetZoom = Math.max(.5, Math.min(1, innerWidth / 900)); S.scroll *= S.zoom;
@@ -42,27 +42,28 @@ function showCaption(e) {
 function openCard(card) {
   if (!card) return; S.current = card;
   memory.open(card.userData.entry, scene.cardWorld(card));
-  S.scrollTarget = scene.scrollToCenter(card, S.zoom); S.scrollV = 0; showCaption(card.userData.entry);
+  S.scrollTarget = scene.scrollToCenter(card, S.zoom); S.scrollV = 0; S.throwV = null; showCaption(card.userData.entry);
 }
 function closeMemory() { if (!memory.isOpen) return; memory.close(); showCaption(null); S.current = null; memory.orbit.x = memory.orbit.y = 0; gesture('close'); }
 function step(dir) { if (!S.current) return; const n = scene.neighbor(S.current, dir); if (n !== S.current) { openCard(n); gesture(dir > 0 ? 'next' : 'previous'); } }
 
 // ---------------------------------------------------------------- intents (same wiring for hands and pointer)
+const limit = v => { const m = TUNE.maxSpeed * scene.W; return Math.max(-m, Math.min(m, v)); };
 function wire(eng) {
   eng.on('head', h => { S.headT.x = h.x; S.headT.y = h.y; });
-  eng.on('dragStart', ({ pose }) => { S.drag = true; S.scroll0 = S.scroll; S.scrollTarget = null; S.scrollV = 0; S.memDrag = 0; if (eng === gestures) gesture(pose === 'fist' ? 'grab' : 'pinch'); });
+  eng.on('dragStart', ({ pose }) => { S.drag = true; S.scroll0 = S.scroll; S.scrollTarget = null; S.scrollV = 0; S.throwV = null; S.dragTo = null; S.memDrag = 0; if (eng === gestures) gesture(pose === 'fist' ? 'grab' : 'pinch'); });
   eng.on('drag', ({ dx, dy }) => {
     if (memory.isOpen) { memory.orbit.x = -dx / 420; memory.orbit.y = dy / 420; if (Math.abs(dx) > 220 && !S.memDrag) { S.memDrag = 1; step(dx < 0 ? 1 : -1); memory.orbit.x = 0; } return; }
-    S.scroll = S.scroll0 + dx;
+    if (eng === gestures) S.dragTo = S.scroll0 + dx; else S.scroll = S.scroll0 + dx;   // hands: the loop eases toward it; mouse/touch: direct
   });
-  eng.on('dragEnd', ({ vx, moved }) => { S.drag = null; if (memory.isOpen) { memory.orbit.x = memory.orbit.y = 0; return; } if (moved) S.scrollV = vx * TUNE.momentum; });
-  eng.on('flick', ({ vx }) => { if (memory.isOpen) step(vx < 0 ? 1 : -1); else { S.scrollV = vx * 1.1; S.scrollTarget = null; gesture('flick'); } });
-  eng.on('zoomStart', () => { S.zoom0 = S.zoom; S.scroll0 = S.scroll; gesture('stretch time'); });
+  eng.on('dragEnd', ({ vx, moved }) => { S.drag = null; if (memory.isOpen) { memory.orbit.x = memory.orbit.y = 0; return; } S.dragTo = null; if (moved) S.scrollV = eng === gestures ? limit(vx * TUNE.momentum) : vx * .9; });
+  eng.on('flick', ({ vx }) => { if (memory.isOpen) step(vx < 0 ? 1 : -1); else { S.throwV = limit(vx * TUNE.flickGain); S.scrollTarget = null; gesture('flick'); } });
+  eng.on('zoomStart', () => { S.throwV = null; S.zoom0 = S.zoom; S.scroll0 = S.scroll; gesture('stretch time'); });
   eng.on('zoom', r => { if (memory.isOpen) return; S.targetZoom = Math.min(2.4, Math.max(.5, S.zoom0 * r)); S.scrollTarget = null; });
   eng.on('select', ({ x, y }) => { if (memory.isOpen) { closeMemory(); return; } const c = scene.pick(x, y); if (c) { openCard(c); gesture('open'); } });
   eng.on('tap', ({ x, y }) => { if (memory.isOpen) return; const c = scene.pick(x, y); if (c) { openCard(c); gesture('open'); } });
   eng.on('push', () => closeMemory());
-  eng.on('wheel', ({ dx, dy, ctrl }) => { if (memory.isOpen) { if (Math.abs(dx) > 30) step(dx > 0 ? 1 : -1); return; } if (ctrl) S.targetZoom = Math.min(2.4, Math.max(.5, S.targetZoom * (1 - dy * .01))); else { S.scroll -= dx + dy * .6; S.scrollV = 0; S.scrollTarget = null; } });
+  eng.on('wheel', ({ dx, dy, ctrl }) => { if (memory.isOpen) { if (Math.abs(dx) > 30) step(dx > 0 ? 1 : -1); return; } if (ctrl) S.targetZoom = Math.min(2.4, Math.max(.5, S.targetZoom * (1 - dy * .01))); else { S.scroll -= dx + dy * .6; S.scrollV = 0; S.throwV = null; S.scrollTarget = null; } });
   eng.on('key', k => { if (k === 'Escape') closeMemory(); if (k === 't') tunePanel.toggle(); if (k === 'ArrowRight') memory.isOpen ? step(1) : (S.scrollV = -2200); if (k === 'ArrowLeft') memory.isOpen ? step(-1) : (S.scrollV = 2200); if (k === 'f') toggleFullscreen(); });
 }
 wire(pointer); wire(gestures);
@@ -109,9 +110,14 @@ function loop(now) {
   if (tracker) { try { const f = tracker.read(now); if (f) { lastFrame = f; if (input === gestures) gestures.feed(f, now); else if (f.head) { S.headT.x = (f.head.x - .5) * 2 * TUNE.headGain; S.headT.y = (f.head.y - .5) * 2 * TUNE.headGain; } if (!pip.classList.contains('off')) drawDebug(pipc.getContext('2d'), pipc.width, pipc.height, f, { ...gestures.debug, fps: tracker.fps, delegate: tracker.delegate }); } } catch (e) { console.warn(e); } }
   // physics
   if (S.scrollTarget != null) { S.scroll += (S.scrollTarget - S.scroll) * .12; if (Math.abs(S.scrollTarget - S.scroll) < .5) S.scrollTarget = null; }
-  else if (!S.drag) { S.scroll += S.scrollV * dt; S.scrollV *= Math.pow(.08, dt); }
+  else if (S.drag) { if (S.dragTo != null) S.scroll += (S.dragTo - S.scroll) * (TUNE.glide ? 1 - Math.exp(-dt * 1000 / TUNE.glide) : 1); }   // runs at screen rate, so camera-rate steps become a glide
+  else {
+    if (S.throwV != null) { S.scrollV += (S.throwV - S.scrollV) * (1 - Math.exp(-dt / .08)); if (Math.abs(S.throwV - S.scrollV) < Math.abs(S.throwV) * .05) S.throwV = null; }   // a flick ramps up instead of kicking
+    else S.scrollV *= Math.pow(.08, dt);   // friction only once the ramp is done, or the two balance out and it never stops
+    S.scroll += S.scrollV * dt;
+  }
   const lo = minScroll(), hi = maxScroll();
-  if (S.scroll > hi) { S.scroll += (hi - S.scroll) * .2; S.scrollV = 0; } if (S.scroll < lo) { S.scroll += (lo - S.scroll) * .2; S.scrollV = 0; }
+  if (S.scroll > hi) { S.scroll += (hi - S.scroll) * .2; S.scrollV = 0; S.throwV = null; } if (S.scroll < lo) { S.scroll += (lo - S.scroll) * .2; S.scrollV = 0; S.throwV = null; }
   if (Math.abs(S.targetZoom - S.zoom) > 1e-3) { const z = S.zoom + (S.targetZoom - S.zoom) * .12; S.scroll *= z / S.zoom; S.zoom = z; }
   S.head.x += (S.headT.x - S.head.x) * .1; S.head.y += (S.headT.y - S.head.y) * .1;
   // hover

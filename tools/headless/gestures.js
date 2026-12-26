@@ -26,13 +26,13 @@ const { chromium } = require('playwright');
     out.noReselectWhileLocked = !ev.includes('select'); evs.t2 = [...ev];
     // 3. open hand then point again elsewhere → select (closes memory)
     await run([[hand(n.x, n.y, 'open')], [hand(n.x, n.y, 'open')]]); ev.length = 0;
-    const trace = []; for (let i = 0; i < 28; i++) { await run([[hand(.5, .5, 'point')]]); trace.push([Math.round(G.cursor.x), Math.round(G.cursor.y), +G.dwell.toFixed(2), G._lock ? 'L' : '-', G._dwell ? Math.round(t - G._dwell.t) : null]); } out.trace3 = trace;
+    const trace = []; for (let i = 0; i < 40; i++) { await run([[hand(.5, .5, 'point')]]); trace.push([Math.round(G.cursor.x), Math.round(G.cursor.y), +G.dwell.toFixed(2), G._lock ? 'L' : '-', G._dwell ? Math.round(t - G._dwell.t) : null]); } out.trace3 = trace;
     out.secondSelect = ev.includes('select'); evs.t3 = [...ev]; await sleep(3000); out.closedAfter = !P.memory.isOpen;
     // 4. pinch drag: 300px to the right over 15 frames, release
-    ev.length = 0; const s0 = P.S.scroll; const fr = []; for (let i = 0; i <= 15; i++) { const q = toN(600 + i * 20, 450); fr.push([hand(q.x, q.y, 'pinch')]); } fr.push([hand(toN(900, 450).x, toN(900, 450).y, 'open')]);
+    ev.length = 0; const s0 = P.S.scroll; const fr = []; for (let i = 0; i <= 15; i++) { const q = toN(600 + i * 20, 450); fr.push([hand(q.x, q.y, 'pinch')]); } for (let i = 0; i < 5; i++) fr.push([hand(toN(900, 450).x, toN(900, 450).y, 'open')]);   // a grab lets go after dropMs, not on one frame
     await run(fr); out.dragEvents = [ev[0], ev.includes('drag'), ev[ev.length - 1]]; out.scrollMoved = Math.round(P.S.scroll - s0);
     // 5. open-hand flick: sweep 900px in 6 frames
-    ev.length = 0; await run(Array.from({ length: 8 }, (_, i) => { const q = toN(300 + i * 150, 450); return [hand(q.x, q.y, 'open')]; })); out.flick = ev.find(e => e.startsWith('flick')) || null;
+    ev.length = 0; await run(Array.from({ length: 18 }, () => [hand(toN(300, 450).x, .5, 'open')])); await run(Array.from({ length: 8 }, (_, i) => { const q = toN(300 + i * 150, 450); return [hand(q.x, q.y, 'open')]; })); out.flick = ev.find(e => e.startsWith('flick')) || null;
     // 6. palm push: palm grows 1.5x over 300 ms (after a gap so the flick frames fall out of the window)
     await run([[]]); t += 1500; ev.length = 0; await run(Array.from({ length: 10 }, (_, i) => [hand(.5, .5, 'open', .25 * (1 + i * .06))])); out.push = ev.includes('push'); evs.t6 = [...ev]; out.pushRatioSeen = G.debug.push;
     // 7. two hands open moving apart → zoom; one hand point + one open → no zoom (gate)
